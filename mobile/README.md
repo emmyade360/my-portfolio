@@ -61,7 +61,7 @@ npx eas-cli build -p android --profile apk
 
 EAS builds in the cloud and prints a link and QR code. Open it on your phone, download the APK
 and install it (allow "Install unknown apps" for your browser when Android asks).
-`.easignore` makes sure `.env` and `google-services.json` are uploaded with the build even though
+The repo-root `.easignore` uploads only `mobile/` to EAS, including `.env` and `google-services.json` even though
 git ignores them.
 
 Building locally instead needs JDK 17 and the Android SDK:
