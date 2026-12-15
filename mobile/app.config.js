@@ -4,6 +4,7 @@ export default {
   expo: {
     name: "Portfolio Inbox",
     slug: "portfolio-inbox",
+    owner: "adejorion",
     version: "1.0.0",
     orientation: "portrait",
     icon: "./assets/icon.png",
@@ -31,6 +32,9 @@ export default {
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
       ],
+    },
+    extra: {
+      eas: { projectId: "06b0ecd1-bb2b-44ae-b50d-b0a73cdf95ef" },
     },
     plugins: [
       ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#056b60", sounds: ["./assets/ring.wav"] }],
