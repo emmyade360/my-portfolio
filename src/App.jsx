@@ -10,6 +10,7 @@ import Certifications from "./pages/Certifications";
 import Testimonials from "./pages/Testimonials";
 import Contact from "./pages/Contact";
 import Admin from "./pages/Admin";
+import LiveChat from "./components/liveChat/LiveChat";
 import { ThemeProvider } from "./context/ThemeContext";
 
 const sectionVariant = {
@@ -38,6 +39,7 @@ function Portfolio() {
         <motion.div variants={sectionVariant}><Contact /></motion.div>
       </motion.main>
       <Footer />
+      <LiveChat />
     </div>
   );
 }

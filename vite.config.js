@@ -12,7 +12,7 @@ function localApiPlugin(env) {
     name: 'local-portfolio-api',
     configureServer(server) {
       const attachHandler = (apiPath, apiFile) => server.middlewares.use(apiPath, async (req, res) => {
-        for (const key of ['ADMIN_PASSWORD', 'BLOB_READ_WRITE_TOKEN', 'BLOB_STORE_ID']) {
+        for (const key of ['ADMIN_PASSWORD', 'BLOB_READ_WRITE_TOKEN', 'BLOB_STORE_ID', 'FIREBASE_SERVICE_ACCOUNT', 'CLOUDFLARE_TURN_KEY_ID', 'CLOUDFLARE_TURN_API_TOKEN']) {
           if (env[key]) process.env[key] = env[key]
         }
 
@@ -38,6 +38,8 @@ function localApiPlugin(env) {
 
       attachHandler('/api/projects', 'api/projects.js')
       attachHandler('/api/testimonials', 'api/testimonials.js')
+      attachHandler('/api/live-notify', 'api/live-notify.js')
+      attachHandler('/api/live-ice', 'api/live-ice.js')
     },
   }
 }

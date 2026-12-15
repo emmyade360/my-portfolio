@@ -1,0 +1,101 @@
+rules_version = '2';
+
+// Live chat and calls between portfolio visitors and the site owner.
+// Visitors sign in anonymously; the owner signs in on the phone app with an
+// account carrying the custom claim `owner: true` (see scripts/live-chat-owner.mjs).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner() { return signedIn() && request.auth.token.owner == true; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function shortString(value, max) { return value is string && value.size() <= max; }
+    function incoming() { return request.resource.data; }
+
+    match /conversations/{visitorUid} {
+      allow read: if isOwner() || isSelf(visitorUid);
+
+      allow create: if isSelf(visitorUid)
+        && incoming().keys().hasOnly(['visitorUid', 'visitorName', 'visitorEmail', 'pageUrl', 'createdAt', 'updatedAt', 'lastMessage', 'lastSender', 'ownerUnread'])
+        && incoming().visitorUid == visitorUid
+        && shortString(incoming().visitorName, 80) && incoming().visitorName.size() > 0
+        && shortString(incoming().visitorEmail, 160)
+        && shortString(incoming().pageUrl, 300)
+        && shortString(incoming().lastMessage, 2000)
+        && incoming().lastSender in ['visitor', '']
+        && incoming().ownerUnread is int && incoming().ownerUnread <= 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner()
+        || (isSelf(visitorUid)
+          && incoming().diff(resource.data).affectedKeys().hasOnly(['visitorName', 'visitorEmail', 'updatedAt', 'lastMessage', 'lastSender', 'ownerUnread'])
+          && shortString(incoming().visitorName, 80) && incoming().visitorName.size() > 0
+          && shortString(incoming().visitorEmail, 160)
+          && shortString(incoming().lastMessage, 2000)
+          && incoming().lastSender == 'visitor'
+          && incoming().ownerUnread is int && incoming().ownerUnread <= resource.data.ownerUnread + 1
+          && incoming().updatedAt == request.time);
+
+      allow delete: if isOwner();
+
+      match /messages/{messageId} {
+        allow read: if isOwner() || isSelf(visitorUid);
+        allow create: if incoming().keys().hasOnly(['text', 'sender', 'createdAt'])
+          && incoming().text is string
+          && incoming().text.size() > 0 && incoming().text.size() <= 2000
+          && incoming().createdAt == request.time
+          && ((isOwner() && incoming().sender == 'owner')
+            || (isSelf(visitorUid) && incoming().sender == 'visitor'
+              && existsAfter(/databases/$(database)/documents/conversations/$(visitorUid))));
+        allow delete: if isOwner();
+      }
+    }
+
+    match /calls/{callId} {
+      function callerUid() {
+        return get(/databases/$(database)/documents/calls/$(callId)).data.visitorUid;
+      }
+
+      allow read: if isOwner() || (signedIn() && resource.data.visitorUid == request.auth.uid);
+
+      allow create: if signedIn()
+        && incoming().keys().hasOnly(['visitorUid', 'visitorName', 'status', 'offer', 'createdAt'])
+        && incoming().visitorUid == request.auth.uid
+        && incoming().status == 'ringing'
+        && shortString(incoming().visitorName, 80)
+        && incoming().offer.keys().hasOnly(['type', 'sdp'])
+        && incoming().offer.type == 'offer'
+        && shortString(incoming().offer.sdp, 20000)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/conversations/$(request.auth.uid));
+
+      // The visitor may only end their own call; the answer comes from the owner.
+      allow update: if isOwner()
+        || (signedIn() && resource.data.visitorUid == request.auth.uid
+          && incoming().diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'endedBy'])
+          && incoming().status in ['ended', 'missed', 'cancelled']
+          && incoming().endedBy == 'visitor');
+
+      allow delete: if isOwner();
+
+      match /visitorCandidates/{candidateId} {
+        allow read: if isOwner() || (signedIn() && callerUid() == request.auth.uid);
+        allow create: if signedIn() && callerUid() == request.auth.uid;
+      }
+
+      match /ownerCandidates/{candidateId} {
+        allow read: if isOwner() || (signedIn() && callerUid() == request.auth.uid);
+        allow create: if isOwner();
+      }
+    }
+
+    match /ownerDevices/{deviceId} {
+      allow read, write: if isOwner();
+    }
+
+    match /presence/{docId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+  }
+}

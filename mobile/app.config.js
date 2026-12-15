@@ -1,0 +1,50 @@
+// google-services.json comes from Firebase (Project settings → Your apps → Android app
+// with package com.emmyade.portfolioinbox). EAS can also supply it as a file env var.
+export default {
+  expo: {
+    name: "Portfolio Inbox",
+    slug: "portfolio-inbox",
+    version: "1.0.0",
+    orientation: "portrait",
+    icon: "./assets/icon.png",
+    userInterfaceStyle: "automatic",
+    backgroundColor: "#111514",
+    android: {
+      package: "com.emmyade.portfolioinbox",
+      googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
+      adaptiveIcon: {
+        backgroundColor: "#056b60",
+        foregroundImage: "./assets/android-icon-foreground.png",
+        monochromeImage: "./assets/android-icon-monochrome.png",
+      },
+      permissions: [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.WAKE_LOCK",
+        "android.permission.VIBRATE",
+      ],
+      // Pulled in by react-native-webrtc and Expo defaults; voice calls need none of them.
+      blockedPermissions: [
+        "android.permission.CAMERA",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+      ],
+    },
+    plugins: [
+      ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#056b60", sounds: ["./assets/ring.wav"] }],
+      "@config-plugins/react-native-webrtc",
+      ["expo-build-properties", {
+        android: {
+          // 64-bit ARM covers every Android phone from the last several years and keeps the APK small.
+          buildArchs: ["arm64-v8a"],
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          // react-native-webrtc ships its own keep rules; the in-call manager does not.
+          extraProguardRules: "-keep class com.zxcpoiu.incallmanager.** { *; }",
+        },
+      }],
+    ],
+  },
+};

@@ -15,6 +15,7 @@ so projects and testimonials can be edited without a redeploy.
 | Admin UI | `src/pages/Admin.jsx` at `/admin` | Add and edit projects and testimonials |
 | Resume PDF | `scripts/generate-resume-pdf.mjs` | Runs on `prebuild`, writes `public/Resume.pdf` |
 | Project previews | `scripts/capture-previews.mjs` | Screenshots live project URLs into `public/images/projects/` |
+| Live chat and calls | `src/components/liveChat/`, `api/live-*.js`, `mobile/` | Floating button; messages and calls reach the Android app. Setup in [`mobile/README.md`](mobile/README.md) |
 
 Projects load from `/api/projects` and fall back to the committed `public/data/projects.json`
 when the API is unavailable, so the page always renders something.
