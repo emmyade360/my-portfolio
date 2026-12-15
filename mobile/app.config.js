@@ -24,6 +24,8 @@ export default {
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.WAKE_LOCK",
         "android.permission.VIBRATE",
+        // Lets a call ring full screen over the lock screen (modules/incoming-call).
+        "android.permission.USE_FULL_SCREEN_INTENT",
       ],
       // Pulled in by react-native-webrtc and Expo defaults; voice calls need none of them.
       blockedPermissions: [
@@ -37,7 +39,7 @@ export default {
       eas: { projectId: "06b0ecd1-bb2b-44ae-b50d-b0a73cdf95ef" },
     },
     plugins: [
-      ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#056b60", sounds: ["./assets/ring.wav"] }],
+      ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#056b60" }],
       "@config-plugins/react-native-webrtc",
       ["expo-build-properties", {
         android: {

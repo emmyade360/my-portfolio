@@ -1,8 +1,9 @@
 import { doc, onSnapshot } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
+import { incomingCall } from "../../modules/incoming-call";
 import { callAudio } from "../audio";
-import { answerCall, declineCall } from "../call";
+import { answerCall, declineCall, prefetchIceServers } from "../call";
 import { db } from "../firebase";
 import { dismissNotificationsWhere, requestMicrophonePermission } from "../notifications";
 import { formatDuration } from "../theme";
@@ -17,7 +18,7 @@ const ENDED_COPY = {
 };
 
 // phase: ringing | connecting | active | ended (with reason)
-export default function CallScreen({ theme, callId, onClose, onOpenConversation }) {
+export default function CallScreen({ theme, callId, caller, intent, onClose, onOpenConversation }) {
   const [call, setCall] = useState(null);
   const [phase, setPhase] = useState("ringing");
   const [reason, setReason] = useState("");
@@ -28,6 +29,9 @@ export default function CallScreen({ theme, callId, onClose, onOpenConversation 
   const [busy, setBusy] = useState(false);
   const control = useRef(null);
   const answering = useRef(false);
+  const handledIntent = useRef(null);
+
+  useEffect(() => { prefetchIceServers(); }, []);
 
   useEffect(() => onSnapshot(doc(db, "calls", callId), (snap) => {
     const data = snap.data();
@@ -39,10 +43,33 @@ export default function CallScreen({ theme, callId, onClose, onOpenConversation 
     }
   }), [callId]);
 
+  // While the app is hidden, the native notification rings. Once this screen is visible
+  // it takes the ringtone over, so the phone never rings twice.
   useEffect(() => {
-    if (phase !== "ringing") return undefined;
-    callAudio.startRinging();
-    return () => callAudio.stopRinging();
+    if (phase !== "ringing") {
+      incomingCall.cancel(callId);
+      return undefined;
+    }
+    let ringing = false;
+    const takeOver = () => {
+      if (ringing || AppState.currentState !== "active") return;
+      ringing = true;
+      incomingCall.cancel(callId);
+      callAudio.startRinging();
+    };
+    takeOver();
+    const subscription = AppState.addEventListener("change", takeOver);
+    return () => {
+      subscription.remove();
+      if (ringing) callAudio.stopRinging();
+    };
+  }, [phase, callId]);
+
+  useEffect(() => () => incomingCall.cancel(callId), [callId]);
+
+  // A finished call goes back behind the lock screen, like a phone call does.
+  useEffect(() => {
+    if (phase === "ended") incomingCall.setShowOverLockScreen(false);
   }, [phase]);
 
   useEffect(() => {
@@ -58,6 +85,7 @@ export default function CallScreen({ theme, callId, onClose, onOpenConversation 
   useEffect(() => () => control.current?.hangUp(), []);
 
   const answer = async () => {
+    if (answering.current) return;
     setBusy(true);
     answering.current = true;
     callAudio.stopRinging();
@@ -97,6 +125,19 @@ export default function CallScreen({ theme, callId, onClose, onOpenConversation 
     setPhase("ended");
   };
 
+  // Answer or Decline pressed on the notification itself.
+  useEffect(() => {
+    if (!intent || handledIntent.current === intent.id) return;
+    handledIntent.current = intent.id;
+    if (intent.action === "answer") answer();
+    else if (intent.action === "decline") {
+      decline().then(() => {
+        onClose();
+        incomingCall.moveToBack();
+      });
+    }
+  }, [intent]);
+
   const toggleMute = () => {
     control.current?.setMuted(!muted);
     setMuted(!muted);
@@ -107,7 +148,7 @@ export default function CallScreen({ theme, callId, onClose, onOpenConversation 
     setSpeaker(!speaker);
   };
 
-  const name = call?.visitorName || "Website visitor";
+  const name = call?.visitorName || caller || "Website visitor";
   const status = {
     ringing: reason || "Calling from your website",
     connecting: "Connecting",

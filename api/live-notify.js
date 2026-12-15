@@ -40,16 +40,31 @@ const claimCallNotification = (db, uid, callId) => db.runTransaction(async (tx) 
   return data;
 });
 
+// After the visitor hangs up or gives up, tells the phone to stop ringing. Only for a call
+// that was pushed, has ended, and has not had this message yet.
+const claimCallEndedNotification = (db, uid, callId) => db.runTransaction(async (tx) => {
+  const ref = db.doc(`calls/${callId}`);
+  const snap = await tx.get(ref);
+  if (!snap.exists) return null;
+  const data = snap.data();
+  if (data.visitorUid !== uid || !data.notifiedAt || data.status === "ringing" || data.endNotifiedAt) return null;
+  tx.update(ref, { endNotifiedAt: Timestamp.now() });
+  return data;
+});
+
 const buildMessage = (kind, details) => {
+  // Call messages are data-only: the app's own service rings full screen with them.
+  // A notification block would make Android draw a plain banner instead.
   if (kind === "call") {
     return {
-      notification: { title: "Incoming call", body: `${details.visitorName} is calling from your website` },
-      data: { type: "call", callId: details.callId, conversationId: details.visitorUid },
-      android: {
-        priority: "high",
-        ttl: CALL_MAX_AGE_MS,
-        notification: { channelId: "calls", tag: `call-${details.callId}`, visibility: "public", sound: "ring" },
-      },
+      data: { type: "call", callId: details.callId, conversationId: details.visitorUid, caller: truncate(details.visitorName || "Website visitor", 80) },
+      android: { priority: "high", ttl: CALL_MAX_AGE_MS },
+    };
+  }
+  if (kind === "call-ended") {
+    return {
+      data: { type: "call-ended", callId: details.callId },
+      android: { priority: "high", ttl: CALL_MAX_AGE_MS },
     };
   }
   return {
@@ -74,14 +89,17 @@ export default async function handler(request, response) {
 
   const kind = request.body?.kind;
   const callId = String(request.body?.callId || "");
-  if (kind !== "message" && kind !== "call") return json(response, 400, { error: "Unknown notification kind" });
-  if (kind === "call" && !/^[A-Za-z0-9]{10,40}$/.test(callId)) return json(response, 400, { error: "Invalid call id" });
+  if (!["message", "call", "call-ended"].includes(kind)) return json(response, 400, { error: "Unknown notification kind" });
+  if (kind !== "message" && !/^[A-Za-z0-9]{10,40}$/.test(callId)) return json(response, 400, { error: "Invalid call id" });
 
   try {
     const db = adminDb();
-    const details = kind === "call"
-      ? await claimCallNotification(db, caller.uid, callId)
-      : await claimMessageNotification(db, caller.uid);
+    const claim = {
+      call: () => claimCallNotification(db, caller.uid, callId),
+      "call-ended": () => claimCallEndedNotification(db, caller.uid, callId),
+      message: () => claimMessageNotification(db, caller.uid),
+    }[kind];
+    const details = await claim();
     if (!details) return json(response, 200, { sent: 0, skipped: true });
 
     const devices = (await db.collection("ownerDevices").get()).docs.filter((doc) => doc.data().token);

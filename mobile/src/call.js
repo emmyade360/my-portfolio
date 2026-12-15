@@ -1,10 +1,15 @@
 import { addDoc, collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
 import { mediaDevices, RTCIceCandidate, RTCPeerConnection, RTCSessionDescription } from "react-native-webrtc";
 import { callAudio } from "./audio";
+import { tuneAudioSenders, tuneOpus } from "./callTuning";
 import { auth, db, SITE_URL } from "./firebase";
 
 const FALLBACK_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 const ENDED = new Set(["declined", "ended", "missed", "cancelled"]);
+// Mobile data often drops for a few seconds; WebRTC recovers by itself if given time.
+const DISCONNECT_GRACE_MS = 20000;
+const ICE_CACHE_MS = 5 * 60 * 1000;
+let iceCache = null;
 
 class CallUnavailableError extends Error {
   constructor(status) {
@@ -13,7 +18,7 @@ class CallUnavailableError extends Error {
   }
 }
 
-async function getIceServers() {
+async function fetchIceServers() {
   if (!SITE_URL) return FALLBACK_ICE;
   try {
     const token = await auth.currentUser.getIdToken();
@@ -24,6 +29,12 @@ async function getIceServers() {
   } catch {
     return FALLBACK_ICE;
   }
+}
+
+// Fetched while the phone rings, so answering does not wait on another network round trip.
+export function prefetchIceServers() {
+  if (!iceCache || Date.now() - iceCache.at > ICE_CACHE_MS) iceCache = { at: Date.now(), servers: fetchIceServers() };
+  return iceCache.servers;
 }
 
 // Marks a ringing call declined; the visitor's browser shows that straight away.
@@ -42,8 +53,13 @@ export async function answerCall(callId, { onStatus }) {
   const first = (await getDoc(callRef)).data();
   if (!first || first.status !== "ringing") throw new CallUnavailableError(first?.status);
 
-  const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
-  const pc = new RTCPeerConnection({ iceServers: await getIceServers() });
+  const [stream, iceServers] = await Promise.all([
+    // Android WebRTC already runs echo cancellation, noise suppression and gain control
+    // by default (plus the phone's hardware echo canceller), so plain audio is enough.
+    mediaDevices.getUserMedia({ audio: true, video: false }),
+    prefetchIceServers(),
+  ]);
+  const pc = new RTCPeerConnection({ iceServers });
   stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
   const ownerCandidates = collection(callRef, "ownerCandidates");
@@ -87,7 +103,7 @@ export async function answerCall(callId, { onStatus }) {
       const snap = await tx.get(callRef);
       const status = snap.data()?.status;
       if (status !== "ringing") throw new CallUnavailableError(status);
-      tx.update(callRef, { answer: { type: answer.type, sdp: answer.sdp }, status: "active", answeredAt: serverTimestamp() });
+      tx.update(callRef, { answer: { type: answer.type, sdp: tuneOpus(answer.sdp) }, status: "active", answeredAt: serverTimestamp() });
     });
   } catch (error) {
     finished = true;
@@ -96,6 +112,7 @@ export async function answerCall(callId, { onStatus }) {
   }
 
   callAudio.start();
+  tuneAudioSenders(pc);
   onStatus("connecting");
 
   unsubscribers.push(onSnapshot(collection(callRef, "visitorCandidates"), (snap) => {
@@ -118,7 +135,8 @@ export async function answerCall(callId, { onStatus }) {
     } else if (pc.connectionState === "failed") {
       finish("failed", true);
     } else if (pc.connectionState === "disconnected") {
-      disconnectTimer = setTimeout(() => { if (pc.connectionState !== "connected") finish("failed", true); }, 10000);
+      clearTimeout(disconnectTimer);
+      disconnectTimer = setTimeout(() => { if (pc.connectionState !== "connected") finish("failed", true); }, DISCONNECT_GRACE_MS);
     }
   });
 

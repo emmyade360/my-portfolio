@@ -3,6 +3,7 @@ import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { PermissionsAndroid, Platform } from "react-native";
+import { incomingCall } from "../modules/incoming-call";
 import { db } from "./firebase";
 
 let openConversationId = null;
@@ -27,7 +28,8 @@ Notifications.setNotificationHandler({
   },
 });
 
-// Channel ids must match the ones api/live-notify.js sends with.
+// The "messages" id must match api/live-notify.js. Calls ring on their own native
+// channel (modules/incoming-call), which replaced the old "calls" banner channel.
 export async function createChannels() {
   if (Platform.OS !== "android") return;
   await Notifications.setNotificationChannelAsync("messages", {
@@ -37,18 +39,7 @@ export async function createChannels() {
     vibrationPattern: [0, 200, 120, 200],
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
   });
-  await Notifications.setNotificationChannelAsync("calls", {
-    name: "Incoming calls",
-    description: "Visitors calling you from your website",
-    importance: Notifications.AndroidImportance.MAX,
-    sound: "ring.wav",
-    vibrationPattern: [0, 800, 400, 800, 400, 800],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    audioAttributes: {
-      usage: Notifications.AndroidAudioUsage.NOTIFICATION_RINGTONE,
-      contentType: Notifications.AndroidAudioContentType.SONIFICATION,
-    },
-  });
+  await Notifications.deleteNotificationChannelAsync("calls").catch(() => {});
 }
 
 export async function getPermissionState() {
@@ -56,7 +47,7 @@ export async function getPermissionState() {
   const microphone = Platform.OS === "android"
     ? await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
     : true;
-  return { notifications: notifications.granted, microphone };
+  return { notifications: notifications.granted, microphone, fullScreen: incomingCall.canUseFullScreenIntent() };
 }
 
 export async function requestNotificationPermission() {

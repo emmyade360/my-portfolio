@@ -15,13 +15,13 @@ function PermissionRow({ theme, title, body, granted, onAllow }) {
   );
 }
 
-export default function SetupScreen({ theme, permissions, onAllowNotifications, onAllowMicrophone, onDone }) {
+export default function SetupScreen({ theme, permissions, onAllowNotifications, onAllowMicrophone, onAllowFullScreen, onDone }) {
   const ready = permissions.notifications && permissions.microphone;
 
   return (
     <Screen theme={theme}>
       <View style={styles.body}>
-        <Text style={[styles.title, { color: theme.ink }]}>Two permissions</Text>
+        <Text style={[styles.title, { color: theme.ink }]}>{permissions.fullScreen ? "Two permissions" : "Three permissions"}</Text>
         <Text style={[styles.lead, { color: theme.soft }]}>
           These let a visitor's message or call reach you anywhere, even when this app is closed.
         </Text>
@@ -39,6 +39,15 @@ export default function SetupScreen({ theme, permissions, onAllowNotifications, 
           granted={permissions.microphone}
           onAllow={onAllowMicrophone}
         />
+        {permissions.fullScreen ? null : (
+          <PermissionRow
+            theme={theme}
+            title="Full-screen calls"
+            body="Lets a call light up the screen and ring over the lock screen."
+            granted={false}
+            onAllow={onAllowFullScreen}
+          />
+        )}
         <Text style={[styles.hint, { color: theme.faint }]}>
           If a button does nothing, Android has stopped asking. Turn the permission on in system settings instead.
         </Text>

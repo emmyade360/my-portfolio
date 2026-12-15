@@ -70,22 +70,35 @@ Building locally instead needs JDK 17 and the Android SDK:
 ### 5. On the phone
 
 1. Open **Portfolio Inbox** and sign in with the owner account.
-2. Tap **Allow** for Notifications and Microphone, then **Continue**.
+2. Tap **Allow** for Notifications and Microphone, then **Continue**. On Android 14 and later a
+   third row, **Full-screen calls**, appears if the system has not granted it.
 3. Android settings → Apps → Portfolio Inbox → Battery → **Unrestricted**. Without this, some
    phones (Xiaomi, Tecno, Infinix, Samsung, Huawei) delay or drop pushes for closed apps.
+4. Tecno and Infinix: also turn on **Auto-start** for Portfolio Inbox (Phone Master or
+   Settings → App management). Xiaomi: allow **Show on lock screen** and **Display pop-up
+   windows while running in the background**.
 
 ## How it behaves
 
 - **Message**: you get a notification with the visitor's name and text. Tap it to open the thread
   and reply; the reply appears live in the visitor's chat window. Several messages within
   30 seconds give one notification.
-- **Call**: you get a high-priority "Incoming call" notification with a ringtone. Tap it to open the
-  call screen and choose Answer or Decline. If the app is open, it rings on screen straight away.
-  Visitors' calls ring for 45 seconds, then they are asked to leave a message.
+- **Call**: the phone rings like a normal call, even when the app is closed. With the screen off
+  or locked, the call screen lights up full screen over the lock screen; while you are using the
+  phone, a call banner with **Answer** and **Decline** drops down. It uses your phone's ringtone
+  and follows silent and vibrate mode. It stops when you answer, decline, or the visitor hangs up,
+  and after 45 seconds the visitor is asked to leave a message. When the call ends, the lock
+  screen comes back; opening the inbox always needs an unlock.
 - **Presence**: the site shows "Online now" while the app is open on your phone, otherwise "Away,
   but notified on my phone".
 
 ## Calls on mobile data
+
+Both ends send mono Opus voice at up to 24 kbps (capped at 32 kbps) with packet-loss recovery and
+silence suppression, so a call uses a few hundred KB a minute and stays clear on weak signal. The
+visitor's browser cancels echo, suppresses noise and levels the volume; on the phone, Android's
+WebRTC and the phone's own echo canceller do the same. A connection that drops is given 20 seconds
+to recover before the call ends. Settings live in `src/callTuning.js` (and its copy on the site).
 
 Peer-to-peer audio works on most Wi-Fi, but carrier networks often need a TURN relay. Create a
 TURN key in Cloudflare (Dashboard → Realtime → TURN Server, free tier 1,000 GB a month) and set
@@ -98,7 +111,9 @@ fetch short-lived credentials from `/api/live-ice`, so nothing secret ships in e
 | --- | --- |
 | `App.js` | Auth gate, permission setup, push registration, routing, ringing-call listener |
 | `src/call.js` | Answers the visitor's WebRTC offer, trickles ICE through Firestore |
-| `src/notifications.js` | Notification channels (`messages`, `calls`), permissions, FCM token |
+| `src/callTuning.js` | Opus voice settings and send-rate cap for low data |
+| `modules/incoming-call/` | Native Android ringing: takes call pushes ahead of Expo, full-screen call notification, lock-screen handling |
+| `src/notifications.js` | Messages channel, permissions, FCM token |
 | `src/presence.js` | Online status shown on the site |
 | `src/audio.js` | Speakerphone, in-app ringtone, proximity sensor (react-native-incall-manager) |
 | `../api/live-notify.js` | Sends the push; reads the text from Firestore, never from the request |

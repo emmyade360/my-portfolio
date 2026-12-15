@@ -5,7 +5,7 @@ import { db } from "../firebase";
 import { formatClock } from "../theme";
 import { Header, Screen } from "../ui";
 
-export default function InboxScreen({ theme, onOpen, onSignOut, notificationsOff }) {
+export default function InboxScreen({ theme, onOpen, onSignOut, notificationsOff, fullScreenOff, onAllowFullScreen }) {
   const [conversations, setConversations] = useState(null);
 
   useEffect(() => {
@@ -30,6 +30,13 @@ export default function InboxScreen({ theme, onOpen, onSignOut, notificationsOff
         <Text style={[styles.banner, { backgroundColor: theme.accentSoft, color: theme.ink }]}>
           Notifications are off, so you only see messages while this app is open.
         </Text>
+      ) : null}
+      {!notificationsOff && fullScreenOff ? (
+        <Pressable onPress={onAllowFullScreen}>
+          <Text style={[styles.banner, { backgroundColor: theme.accentSoft, color: theme.ink }]}>
+            Calls can't ring full screen yet. Tap to allow full-screen notifications for this app.
+          </Text>
+        </Pressable>
       ) : null}
       <FlatList
         data={conversations || []}

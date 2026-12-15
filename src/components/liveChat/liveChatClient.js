@@ -15,6 +15,7 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
+import { tuneAudioSenders, tuneOpus, VOICE_CONSTRAINTS } from "./callTuning";
 import { firebaseConfig, RING_TIMEOUT_MS } from "./liveChatConfig";
 
 const app = initializeApp(firebaseConfig);
@@ -22,6 +23,8 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const FALLBACK_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+// Mobile data often drops for a few seconds; WebRTC recovers by itself if given time.
+const DISCONNECT_GRACE_MS = 20000;
 
 // Visitors are anonymous Firebase users; the uid persists in IndexedDB, so a
 // returning visitor sees the same conversation.
@@ -139,10 +142,7 @@ async function getIceServers() {
 // onStatus receives: ringing | active | declined | missed | ended | cancelled | failed
 export async function startVisitorCall({ name, onStatus, onRemoteStream }) {
   const user = await getVisitor();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    video: false,
-  });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_CONSTRAINTS, video: false });
 
   const pc = new RTCPeerConnection({ iceServers: await getIceServers() });
   stream.getTracks().forEach((track) => pc.addTrack(track, stream));
@@ -185,6 +185,8 @@ export async function startVisitorCall({ name, onStatus, onRemoteStream }) {
     if (wasStatus === "ringing" || wasStatus === "active") {
       await updateDoc(callRef, { status: nextStatus === "failed" ? "ended" : nextStatus, endedBy: "visitor", endedAt: serverTimestamp() }).catch(() => {});
     }
+    // Stops the owner's phone ringing if it is not running the app right now.
+    if (wasStatus === "ringing") notifyOwner("call-ended", callRef.id);
   };
 
   try {
@@ -194,7 +196,7 @@ export async function startVisitorCall({ name, onStatus, onRemoteStream }) {
       visitorUid: user.uid,
       visitorName: name,
       status: "ringing",
-      offer: { type: offer.type, sdp: offer.sdp },
+      offer: { type: offer.type, sdp: tuneOpus(offer.sdp) },
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -216,6 +218,7 @@ export async function startVisitorCall({ name, onStatus, onRemoteStream }) {
       answerApplied = true;
       try {
         await pc.setRemoteDescription(data.answer);
+        tuneAudioSenders(pc);
         pendingOwnerCandidates.splice(0).forEach((candidate) => pc.addIceCandidate(candidate).catch(() => {}));
       } catch {
         finish("failed");
@@ -245,7 +248,8 @@ export async function startVisitorCall({ name, onStatus, onRemoteStream }) {
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === "failed") finish("failed");
     if (pc.connectionState === "disconnected") {
-      disconnectTimer = setTimeout(() => { if (pc.connectionState !== "connected") finish("failed"); }, 10000);
+      clearTimeout(disconnectTimer);
+      disconnectTimer = setTimeout(() => { if (pc.connectionState !== "connected") finish("failed"); }, DISCONNECT_GRACE_MS);
     }
     if (pc.connectionState === "connected") clearTimeout(disconnectTimer);
   };

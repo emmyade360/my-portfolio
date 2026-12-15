@@ -6,6 +6,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { incomingCall } from "./modules/incoming-call";
 import { auth, db, isFirebaseConfigured } from "./src/firebase";
 import {
   createChannels,
@@ -99,6 +100,25 @@ function OwnerApp({ theme }) {
     if (routeRef.current.name !== "call") setRoute({ name: "call", callId });
   }, []);
 
+  // The native ringing screen hands over a tap, Answer or Decline here.
+  useEffect(() => {
+    const take = () => {
+      const action = incomingCall.takePendingAction();
+      if (!action?.callId) return;
+      const current = routeRef.current;
+      if (current.name === "call" && current.callId !== action.callId && action.action !== "decline") return;
+      setRoute({ name: "call", callId: action.callId, caller: action.caller, intent: { action: action.action, id: Date.now() } });
+    };
+    take();
+    const subscription = incomingCall.addActionListener(take);
+    return () => subscription.remove();
+  }, []);
+
+  // Only the call screen may show over the lock screen; everything else needs an unlock.
+  useEffect(() => {
+    if (route.name !== "call") incomingCall.setShowOverLockScreen(false);
+  }, [route.name]);
+
   // Rings for calls that arrive while the app is open, even if the push is slow.
   useEffect(() => {
     const ringing = query(collection(db, "calls"), where("status", "==", "ringing"));
@@ -154,6 +174,7 @@ function OwnerApp({ theme }) {
         permissions={permissions}
         onAllowNotifications={() => requestNotificationPermission().then(refreshPermissions)}
         onAllowMicrophone={() => requestMicrophonePermission().then(refreshPermissions)}
+        onAllowFullScreen={() => incomingCall.openFullScreenIntentSettings()}
         onDone={finishSetup}
       />
     );
@@ -165,6 +186,8 @@ function OwnerApp({ theme }) {
         key={route.callId}
         theme={theme}
         callId={route.callId}
+        caller={route.caller}
+        intent={route.intent}
         onClose={() => setRoute({ name: "inbox" })}
         onOpenConversation={(id) => setRoute({ name: "conversation", id })}
       />
@@ -179,6 +202,8 @@ function OwnerApp({ theme }) {
     <InboxScreen
       theme={theme}
       notificationsOff={!permissions.notifications}
+      fullScreenOff={!permissions.fullScreen}
+      onAllowFullScreen={() => incomingCall.openFullScreenIntentSettings()}
       onOpen={(id) => setRoute({ name: "conversation", id })}
       onSignOut={handleSignOut}
     />
