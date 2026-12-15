@@ -1,8 +1,10 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 
+// Firestore and messaging for the live-chat functions. Callers are verified in
+// firebaseToken.js: firebase-admin/auth is not loaded here on purpose.
+//
 // FIREBASE_SERVICE_ACCOUNT holds the service-account JSON, either raw or base64-encoded,
 // so it can be pasted into Vercel as a single environment variable.
 const readServiceAccount = () => {
@@ -14,7 +16,7 @@ const readServiceAccount = () => {
 
 export const isFirebaseConfigured = () => Boolean((process.env.FIREBASE_SERVICE_ACCOUNT || "").trim());
 
-const app = () => {
+export const firebaseApp = () => {
   const existing = getApps()[0];
   if (existing) return existing;
   const serviceAccount = readServiceAccount();
@@ -22,18 +24,5 @@ const app = () => {
   return initializeApp({ credential: cert(serviceAccount) });
 };
 
-export const adminAuth = () => getAuth(app());
-export const adminDb = () => getFirestore(app());
-export const adminMessaging = () => getMessaging(app());
-
-// Resolves the Firebase user behind `Authorization: Bearer <idToken>`, or null.
-export const verifyCaller = async (request) => {
-  const authorization = request.headers.authorization || "";
-  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (!token) return null;
-  try {
-    return await adminAuth().verifyIdToken(token);
-  } catch {
-    return null;
-  }
-};
+export const adminDb = () => getFirestore(firebaseApp());
+export const adminMessaging = () => getMessaging(firebaseApp());

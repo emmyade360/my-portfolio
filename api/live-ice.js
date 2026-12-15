@@ -1,5 +1,6 @@
 import { json } from "./_lib/adminAuth.js";
-import { isFirebaseConfigured, verifyCaller } from "./_lib/firebaseAdmin.js";
+import { isFirebaseConfigured } from "./_lib/firebaseAdmin.js";
+import { verifyCaller } from "./_lib/firebaseToken.js";
 
 // ICE servers for voice calls. STUN alone fails on many mobile networks, so when
 // Cloudflare TURN keys are set this returns short-lived TURN credentials as well.

@@ -8,7 +8,8 @@
 // stays out of shell history. Needs FIREBASE_SERVICE_ACCOUNT in the environment or .env.
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { adminAuth } from "../api/_lib/firebaseAdmin.js";
+import { getAuth } from "firebase-admin/auth";
+import { firebaseApp } from "../api/_lib/firebaseAdmin.js";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -47,7 +48,7 @@ const readPassword = async () => {
   return first;
 };
 
-const auth = adminAuth();
+const auth = getAuth(firebaseApp());
 let user = null;
 try {
   user = await auth.getUserByEmail(email);

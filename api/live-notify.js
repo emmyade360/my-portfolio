@@ -1,6 +1,7 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { json } from "./_lib/adminAuth.js";
-import { adminDb, adminMessaging, isFirebaseConfigured, verifyCaller } from "./_lib/firebaseAdmin.js";
+import { adminDb, adminMessaging, isFirebaseConfigured } from "./_lib/firebaseAdmin.js";
+import { verifyCaller } from "./_lib/firebaseToken.js";
 
 // A visitor calls this right after writing a chat message or starting a call.
 // It pushes a notification to every registered owner device. The visitor never
